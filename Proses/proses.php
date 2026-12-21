@@ -6,7 +6,6 @@ wajib_login(['operator']);
 
 $hasil = $_GET['hasil'] ?? '';
 
-
 if (isset($_POST['ubah'])) {
     $transaksiID = (int)($_POST['transaksiID'] ?? 0);
     $statusBaru = $_POST['status_baru'] ?? '';
@@ -31,7 +30,6 @@ if (isset($_POST['ubah'])) {
     exit;
 }
 
-
 if (isset($_POST['pakai_bahan'])) {
     $transaksiID = (int)($_POST['transaksiID'] ?? 0);
     $stokID = (int)($_POST['stokID'] ?? 0);
@@ -43,7 +41,6 @@ if (isset($_POST['pakai_bahan'])) {
 
         pg_query($conn, "BEGIN");
 
-        
         $cek = pg_query_params(
             $conn,
             "SELECT s.stokID, s.stok_barang
@@ -61,28 +58,52 @@ if (isset($_POST['pakai_bahan'])) {
 
             if ($stokTersedia >= $jumlahPakai) {
 
-               
-                $kurangi = pg_query_params(
+                $layanan = pg_query_params(
                     $conn,
-                    "UPDATE stok_barang
-                     SET stok_barang = stok_barang - $1
-                     WHERE stokID = $2",
-                    [$jumlahPakai, $stokID]
+                    "SELECT pl.jenis_layananID
+                     FROM detail_transaksi dt
+                     JOIN paket_layanan pl
+                     ON dt.paketID = pl.paketID
+                     WHERE dt.transaksiID = $1
+                     ORDER BY dt.detailID
+                     LIMIT 1",
+                    [$transaksiID]
                 );
 
-                if ($kurangi) {
+                if ($layanan && pg_num_rows($layanan) > 0) {
 
-                    
-                    $simpan = pg_query_params(
+                    $dataLayanan = pg_fetch_assoc($layanan);
+
+                    $kurangi = pg_query_params(
                         $conn,
-                        "INSERT INTO penggunaan_stok
-                         (transaksiID, stokID, jumlah_dipakai)
-                         VALUES ($1, $2, $3)",
-                        [$transaksiID, $stokID, $jumlahPakai]
+                        "UPDATE stok_barang
+                         SET stok_barang = stok_barang - $1
+                         WHERE stokID = $2",
+                        [$jumlahPakai, $stokID]
                     );
 
-                    if ($simpan && pg_query($conn, "COMMIT")) {
-                        $hasil = 'ok';
+                    if ($kurangi) {
+
+                        $simpan = pg_query_params(
+                            $conn,
+                            "INSERT INTO pemakaian
+                             (transaksiID, jenis_layananID, stokID, jumlah_pakai)
+                             VALUES ($1, $2, $3, $4)",
+                            [
+                                $transaksiID,
+                                $dataLayanan['jenis_layananid'],
+                                $stokID,
+                                $jumlahPakai
+                            ]
+                        );
+
+                        if ($simpan && pg_query($conn, "COMMIT")) {
+                            $hasil = 'ok';
+                        } else {
+                            pg_query($conn, "ROLLBACK");
+                            $hasil = 'error';
+                        }
+
                     } else {
                         pg_query($conn, "ROLLBACK");
                         $hasil = 'error';
@@ -102,13 +123,11 @@ if (isset($_POST['pakai_bahan'])) {
             pg_query($conn, "ROLLBACK");
             $hasil = 'gagal';
         }
-
     }
 
     header("Location: proses.php?hasil=" . $hasil);
     exit;
 }
-
 
 $sql = "SELECT
             t.transaksiID,
@@ -121,9 +140,12 @@ $sql = "SELECT
             t.estimasi_selesai,
             t.status_transaksi
         FROM transaksi t
-        JOIN pelanggan p ON t.pelangganID = p.pelangganID
-        JOIN detail_transaksi dt ON t.transaksiID = dt.transaksiID
-        JOIN paket_layanan pl ON dt.paketID = pl.paketID
+        JOIN pelanggan p
+        ON t.pelangganID = p.pelangganID
+        JOIN detail_transaksi dt
+        ON t.transaksiID = dt.transaksiID
+        JOIN paket_layanan pl
+        ON dt.paketID = pl.paketID
         WHERE t.status_transaksi IN ('diterima', 'diproses', 'selesai')
         ORDER BY t.estimasi_selesai ASC";
 
@@ -132,7 +154,6 @@ $result = pg_query($conn, $sql);
 if (!$result) {
     die("Gagal mengambil data transaksi: " . pg_last_error($conn));
 }
-
 
 $barang = [];
 
@@ -151,7 +172,6 @@ while ($b = pg_fetch_assoc($qb)) {
     $barang[$b['outletid']][] = $b;
 }
 
-
 $terpakai = [];
 
 $qt = pg_query(
@@ -159,15 +179,17 @@ $qt = pg_query(
     "SELECT
         u.transaksiID,
         s.nama_barang,
-        SUM(u.jumlah_dipakai) AS total
-     FROM penggunaan_stok u
-     JOIN stok_barang s ON u.stokID = s.stokID
+        SUM(u.jumlah_pakai) AS total
+     FROM pemakaian u
+     JOIN stok_barang s
+     ON u.stokID = s.stokID
+     WHERE u.transaksiID IS NOT NULL
      GROUP BY u.transaksiID, s.nama_barang
      ORDER BY s.nama_barang"
 );
 
 if (!$qt) {
-    die("Gagal mengambil riwayat penggunaan stok: " . pg_last_error($conn));
+    die("Gagal mengambil riwayat pemakaian: " . pg_last_error($conn));
 }
 
 while ($u = pg_fetch_assoc($qt)) {
