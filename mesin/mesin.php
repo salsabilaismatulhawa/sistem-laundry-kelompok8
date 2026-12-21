@@ -2,7 +2,7 @@
 <?php
 include 'db.php';
 include 'auth.php';
-wajib_login(['pemilik', 'kurir']);
+wajib_login(['pemilik', 'operator']);
 
 $sql = "SELECT m.*, o.nama AS nama_outlet
         FROM mesin m
