@@ -1,5 +1,5 @@
-<link rel="stylesheet" href="style.css">
 
+<link rel="stylesheet" href="style.css">
 
 <?php $role = $_SESSION['role'] ?? ''; ?>
 
@@ -25,6 +25,9 @@
         color: white;
         text-decoration: none;
         letter-spacing: -0.5px;
+        border: none !important;
+        outline: none !important;
+        box-shadow: none !important;
     }
 
     .nav-menu {
@@ -42,6 +45,9 @@
         font-size: 12px;
         font-weight: bold;
         transition: 0.15s;
+        border: none !important;
+        outline: none !important;
+        box-shadow: none !important;
     }
 
     .nav-menu a:hover {
@@ -59,7 +65,7 @@
     .nav-logout {
         background: white;
         color: #073da8 !important;
-        border: 2px solid white;
+        border: none !important;
         padding: 8px 13px !important;
         font-weight: bold;
     }
@@ -67,7 +73,6 @@
     .nav-logout:hover {
         background: #ffe36e !important;
         color: #171717 !important;
-        border-color: #ffe36e;
     }
 
     @media (max-width: 750px) {
@@ -107,6 +112,10 @@
         if ($role === 'pemilik') {
             echo "<a href='pegawai.php'>Pegawai</a>";
             echo "<a href='stok.php'>Stok Barang</a>";
+        }
+
+        if (in_array($role, ['operator', 'pemilik'])) {
+            echo "<a href='mesin.php'>Mesin</a>";
         }
         ?>
 
